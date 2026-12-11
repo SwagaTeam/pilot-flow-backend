@@ -8,7 +8,7 @@ internal sealed class PostgresRuleSetStore(AnalysisDbContext db) : IRuleSetStore
 {
     public async Task<RuleSet?> GetAsync(string version, CancellationToken cancellationToken)
     {
-        if (version != InitialRuleSetPolicies.Version)
+        if (version is not (InitialRuleSetPolicies.Version or InitialRuleSetPolicies.LegacyVersion))
         {
             return null;
         }
@@ -20,7 +20,8 @@ internal sealed class PostgresRuleSetStore(AnalysisDbContext db) : IRuleSetStore
             WHERE version = {version}
             """).SingleOrDefaultAsync(cancellationToken);
 
-        return row is null ? null : new RuleSet(row.Version, row.Status, row.Source, InitialRuleSetPolicies.Policies);
+        return row is null ? null : new RuleSet(row.Version, row.Status, row.Source,
+            version == InitialRuleSetPolicies.LegacyVersion ? InitialRuleSetPolicies.LegacyPolicies : InitialRuleSetPolicies.Policies);
     }
 
     private sealed record RuleSetRow(string Version, string Status, string Source);

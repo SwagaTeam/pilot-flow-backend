@@ -6,7 +6,7 @@
     "versionNumber": 1,
     "revision": 1,
     "state": "draft",
-    "rulesVersion": "fck-2026-tz-v1",
+    "rulesVersion": "fck-2026-mr11-v2",
     "createdAt": "2026-11-18T10:00:00Z",
     "updatedAt": "2026-11-18T10:00:00Z",
     "data": {
@@ -1579,7 +1579,7 @@
   "evaluation": {
     "versionId": "00000000-0000-4000-8000-000000000011",
     "revision": 1,
-    "rulesVersion": "fck-2026-tz-v1",
+    "rulesVersion": "fck-2026-mr11-v2",
     "calculatedAt": "2026-11-18T10:00:00Z",
     "reconciledRevenue": "400000000",
     "remainderRevenue": "0",

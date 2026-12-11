@@ -83,6 +83,14 @@ public sealed partial class CatalogHttpTests(AnalysisApiDatabase database) : ICl
         Assert.Contains(rules.Body.GetProperty("policies").EnumerateArray(), policy =>
             policy.GetProperty("code").GetString() == "NEGATIVE_GROWTH"
             && policy.GetProperty("status").GetString() == "unresolved");
+        var current = await GetAsync(client, "/api/v1/rules/fck-2026-mr11-v2");
+        Assert.Equal("fck-2026-mr11-v2", current.Body.GetProperty("version").GetString());
+        Assert.Contains(current.Body.GetProperty("policies").EnumerateArray(), policy =>
+            policy.GetProperty("code").GetString() == "LABOR_DESCENDING"
+            && policy.GetProperty("status").GetString() == "source");
+        Assert.Contains(current.Body.GetProperty("policies").EnumerateArray(), policy =>
+            policy.GetProperty("code").GetString() == "DOCUMENTED_OMISSIONS"
+            && policy.GetProperty("status").GetString() == "proposed");
         await ProblemAsync(client, HttpMethod.Get, "/api/v1/rules/nonexistent", HttpStatusCode.NotFound);
     }
 

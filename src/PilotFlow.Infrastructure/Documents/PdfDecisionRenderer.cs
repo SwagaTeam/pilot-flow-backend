@@ -124,6 +124,14 @@ internal sealed class PdfDecisionRenderer : IDecisionPdfRenderer
             var evaluation = snapshot.Evaluation.Families.FirstOrDefault(item => item.FamilyId == family.Id);
             Field(section, "Выбранный поток", family.Data.Name);
             Field(section, "Границы потока", Join(family.Data.StartBoundary, family.Data.EndBoundary, " — "));
+            var financialPeriod = snapshot.Version.Data.FinancialPeriod;
+            var growth = snapshot.Metrics.FirstOrDefault(item => item.FamilyId == family.Id)?.Data.SalesGrowthPercent;
+            Field(section, "Доля выбранного потока в выручке, %", evaluation?.RevenueSharePercent);
+            Field(section, "Период маржинального дохода", Join(Date(financialPeriod?.Start), Date(financialPeriod?.End), " — "));
+            Field(section, "Маржинальный доход за период, млн руб.",
+                AmountInMillions(evaluation?.MarginIncome) ?? MissingValue(evaluation, "margin"));
+            Field(section, "Потенциал роста продаж на период Программы, %",
+                Number(growth) ?? MissingValue(evaluation, "salesGrowth"));
             Field(section, "Способ выбора", selection.Mode switch
             {
                 "ranked" => "По рейтингу",
@@ -146,12 +154,17 @@ internal sealed class PdfDecisionRenderer : IDecisionPdfRenderer
             }
             Field(section, "Обоснование", selection.Justification);
             Field(section, "Решение руководителя", selection.ManagerDecisionReference);
+            WriteOmissions(section, evaluation is null ? [] : [evaluation], _ => family.Data.Name);
         }
 
         Field(section, "Выводы", protocol.Conclusions);
+        section.AddParagraph("Приложения", StyleNames.Heading2);
+        section.AddParagraph("1. Матрица семейств с формой агрегирования.");
+        section.AddParagraph("2. Матрица выбора потока.");
         section.AddParagraph("Подготовка и утверждение", StyleNames.Heading2);
         Field(section, "Подготовил", Join(protocol.PreparedBy.FullName, protocol.PreparedBy.Position));
         Field(section, "Утвердил", Join(protocol.ApprovedBy.FullName, protocol.ApprovedBy.Position));
+        section.AddParagraph("Подпись составителя: ______________    Подпись руководителя: ______________");
     }
 
     private static void WriteFamilyMatrix(Section section, VersionSnapshot snapshot)
@@ -221,7 +234,48 @@ internal sealed class PdfDecisionRenderer : IDecisionPdfRenderer
             Field(section, "Выбранный поток", names.GetValueOrDefault(selection.FamilyId), afterTable: true);
         }
         Field(section, "Выводы", snapshot.Version.Data.RankingConclusions);
+        WriteOmissions(section, snapshot.Evaluation.Families, id => names[id]);
     }
+
+    private static void WriteOmissions(Section section, IEnumerable<FamilyEvaluationResult> families,
+        Func<Guid, string> familyName)
+    {
+        var omissions = families.SelectMany(family => family.Scores
+            .Where(score => score.Issues.Any(issue => issue.Code == "CRITERION_OMITTED"))
+            .Select(score => (Family: familyName(family.FamilyId), Score: score))).ToArray();
+        if (omissions.Length == 0)
+        {
+            return;
+        }
+
+        section.AddParagraph("Обоснованные пропуски показателей (п. 6.1 МР-11-2026)", StyleNames.Heading2);
+        section.AddParagraph("Итог включает только доступные оценки. Пропущенным показателям нулевой балл не присваивается.");
+        foreach (var item in omissions)
+        {
+            Field(section, item.Family + " — " + CriterionName(item.Score.Criterion), item.Score.Evidence.MissingReason);
+        }
+    }
+
+    private static string? MissingValue(FamilyEvaluationResult? family, string criterion)
+    {
+        var reason = family?.Scores.FirstOrDefault(score => score.Criterion == criterion)?.Evidence.MissingReason;
+        return string.IsNullOrWhiteSpace(reason) ? null : "Не определён: " + reason;
+    }
+
+    private static string? AmountInMillions(string? value) => value is null ? null
+        : (decimal.Parse(value, CultureInfo.InvariantCulture) / 1_000_000m)
+            .ToString("0.############", CultureInfo.GetCultureInfo("ru-RU"));
+
+    private static string CriterionName(string criterion) => criterion switch
+    {
+        "revenueShare" => "Доля выручки",
+        "margin" => "Маржинальность",
+        "salesGrowth" => "Потенциал роста продаж",
+        "load" => "Загрузка производства",
+        "productionType" => "Тип производства",
+        "labor" => "Трудоёмкость",
+        _ => criterion,
+    };
 
     private static string Admission(FamilyEvaluationResult family) => family.Admission switch
     {

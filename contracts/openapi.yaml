@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Выбор пилотного потока — API
   version: 1.0.0
-  description: API для выбора пилотного производственного потока: ведение анализов и их версий, работа с продукцией и маршрутами, оценка семейств, выбор потока и формирование документов. Для бизнес-операций нужен Bearer-токен. Доступ к анализам ограничен владельцем. Денежные суммы, проценты и часы передаются строками с десятичными числами; неизвестные значения — null. Для изменения данных передайте актуальный ETag в заголовке If-Match.
+  description: "API для выбора пилотного производственного потока: ведение анализов и их версий, работа с продукцией и маршрутами, оценка семейств, выбор потока и формирование документов. Для бизнес-операций нужен Bearer-токен. Доступ к анализам ограничен владельцем. Денежные суммы, проценты и часы передаются строками с десятичными числами; неизвестные значения — null. Для изменения данных передайте актуальный ETag в заголовке If-Match."
 servers:
 - url: http://localhost:5080/api/v1
   description: Локальный сервер
@@ -156,17 +156,52 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuleSet'
               example:
-                version: fck-2026-tz-v1
+                version: fck-2026-mr11-v2
                 status: proposed
-                source: ТЗ и МР-11-2026
+                source: 'МР-11-2026, редакция 2: п. 6.1, таблица 2, приложение 2'
                 policies:
-                - code: DENSE_RANK
-                  description: Равные значения получают равное место; следующий отличный
-                    показатель — следующее место
+                - code: REVENUE_MINIMUM
+                  description: По п. 4.4 доля выручки от 10% включительно проходит допуск. Для третьего и следующих мест ровно 10% оцениваются в 1 балл как уточнение границы таблицы 2.
                   status: proposed
+                - code: DURATION_MAXIMUM
+                  description: Календарная длительность каждого продукта потока не превышает 30 дней (п. 4.4).
+                  status: source
+                - code: LABOR_DESCENDING
+                  description: По таблице 2 наибольшая трудоёмкость получает 3 балла, вторая наибольшая — 2, остальные — 0,5.
+                  status: source
+                - code: DENSE_RANK
+                  description: Равные значения получают равное место. Следующее отличное значение получает следующее место; порядок равенств явно выбран для реализации.
+                  status: proposed
+                - code: COMPARISON_POOL
+                  description: В относительных критериях сравниваются допущенные потоки с известным значением. Обоснованно пропущенный показатель не участвует в сравнении.
+                  status: proposed
+                - code: MAXIMUM_MARGIN_SCORE
+                  description: Максимальная неотрицательная маржинальность получает 3 балла; условие неотрицательности уточняет неоднозначный случай общего убытка.
+                  status: proposed
+                - code: ZERO_MARGIN
+                  description: Нулевая маржинальность получает 1,5 балла, если ниже максимальной; случай нуля явно не определён таблицей 2.
+                  status: proposed
+                - code: GROWTH_AT_TEN
+                  description: "Пересекающуюся границу роста ровно 10% относим к диапазону 10–30%: 1 балл."
+                  status: proposed
+                - code: LOAD_AT_FIFTY
+                  description: Загрузка от 50% до 80% включительно получает 2 балла.
+                  status: source
                 - code: NEGATIVE_GROWTH
-                  description: Баллы не определены; окончательный ranked-выбор блокируется
+                  description: Отрицательный рост не является отсутствием данных. Таблица 2 не задаёт для него балл; окончательный выбор по рейтингу блокируется.
                   status: unresolved
+                - code: NEGATIVE_MAXIMUM_MARGIN
+                  description: "Если вся известная маржинальность отрицательна, критерий остаётся неопределённым: таблица 2 не задаёт приоритет правила максимума над правилом отрицательного значения."
+                  status: unresolved
+                - code: DOCUMENTED_OMISSIONS
+                  description: По п. 6.1 отсутствующий показатель с непустой причиной missingReason остаётся без значения и балла. По п. 6.2 итог — сумма доступных оценок без нормирования; пропуски отражаются в предупреждениях и PDF.
+                  status: proposed
+                - code: INCOMPLETE_RANKING
+                  description: Необъяснённый пропуск, неизвестный допуск, несопоставимость или неопределённый балл оставляют рейтинг предварительным.
+                  status: proposed
+                - code: CYCLE_DIFFERENCE
+                  description: Разницу максимального и минимального времени цикла делим на минимум и умножаем на 100. Это уточнение базы сравнения; рекомендация 20% взята из раздела 5.
+                  status: proposed
         '400':
           description: Невалидный JSON/тип/формат
           content:
@@ -304,7 +339,7 @@ paths:
                   versionNumber: 1
                   revision: 1
                   state: draft
-                  rulesVersion: fck-2026-tz-v1
+                  rulesVersion: fck-2026-mr11-v2
                   createdAt: '2026-11-18T10:00:00Z'
                   updatedAt: '2026-11-18T10:00:00Z'
                   data:
@@ -541,7 +576,7 @@ paths:
                     versionNumber: 1
                     revision: 1
                     state: draft
-                    rulesVersion: fck-2026-tz-v1
+                    rulesVersion: fck-2026-mr11-v2
                     createdAt: '2026-11-18T10:00:00Z'
                     updatedAt: '2026-11-18T10:00:00Z'
                     data:
@@ -723,7 +758,7 @@ paths:
                   versionNumber: 1
                   revision: 1
                   state: draft
-                  rulesVersion: fck-2026-tz-v1
+                  rulesVersion: fck-2026-mr11-v2
                   createdAt: '2026-11-18T10:00:00Z'
                   updatedAt: '2026-11-18T10:00:00Z'
                   data:
@@ -917,7 +952,7 @@ paths:
                   versionNumber: 1
                   revision: 1
                   state: draft
-                  rulesVersion: fck-2026-tz-v1
+                  rulesVersion: fck-2026-mr11-v2
                   createdAt: '2026-11-18T10:00:00Z'
                   updatedAt: '2026-11-18T10:00:00Z'
                   data:
@@ -1097,7 +1132,7 @@ paths:
                 versionNumber: 1
                 revision: 1
                 state: draft
-                rulesVersion: fck-2026-tz-v1
+                rulesVersion: fck-2026-mr11-v2
                 createdAt: '2026-11-18T10:00:00Z'
                 updatedAt: '2026-11-18T10:00:00Z'
                 data:
@@ -1280,7 +1315,7 @@ paths:
                 versionNumber: 1
                 revision: 1
                 state: draft
-                rulesVersion: fck-2026-tz-v1
+                rulesVersion: fck-2026-mr11-v2
                 createdAt: '2026-11-18T10:00:00Z'
                 updatedAt: '2026-11-18T10:00:00Z'
                 data:
@@ -1551,7 +1586,7 @@ paths:
                 versionNumber: 1
                 revision: 1
                 state: draft
-                rulesVersion: fck-2026-tz-v1
+                rulesVersion: fck-2026-mr11-v2
                 createdAt: '2026-11-18T10:00:00Z'
                 updatedAt: '2026-11-18T10:00:00Z'
                 data:
@@ -6248,7 +6283,7 @@ paths:
                 versionNumber: 1
                 revision: 1
                 state: draft
-                rulesVersion: fck-2026-tz-v1
+                rulesVersion: fck-2026-mr11-v2
                 createdAt: '2026-11-18T10:00:00Z'
                 updatedAt: '2026-11-18T10:00:00Z'
                 data:
@@ -6927,7 +6962,7 @@ paths:
               example:
                 versionId: 00000000-0000-4000-8000-000000000011
                 revision: 1
-                rulesVersion: fck-2026-tz-v1
+                rulesVersion: fck-2026-mr11-v2
                 calculatedAt: '2026-11-18T10:00:00Z'
                 reconciledRevenue: '400000000'
                 remainderRevenue: '0'
@@ -8334,7 +8369,7 @@ paths:
                     versionNumber: 1
                     revision: 1
                     state: draft
-                    rulesVersion: fck-2026-tz-v1
+                    rulesVersion: fck-2026-mr11-v2
                     createdAt: '2026-11-18T10:00:00Z'
                     updatedAt: '2026-11-18T10:00:00Z'
                     data:
@@ -9520,7 +9555,7 @@ paths:
                   evaluation:
                     versionId: 00000000-0000-4000-8000-000000000011
                     revision: 1
-                    rulesVersion: fck-2026-tz-v1
+                    rulesVersion: fck-2026-mr11-v2
                     calculatedAt: '2026-11-18T10:00:00Z'
                     reconciledRevenue: '400000000'
                     remainderRevenue: '0'
@@ -10191,7 +10226,7 @@ paths:
                     versionNumber: 1
                     revision: 2
                     state: fixed
-                    rulesVersion: fck-2026-tz-v1
+                    rulesVersion: fck-2026-mr11-v2
                     createdAt: '2026-11-18T10:00:00Z'
                     updatedAt: '2026-11-18T10:00:00Z'
                     data:
@@ -11377,7 +11412,7 @@ paths:
                   evaluation:
                     versionId: 00000000-0000-4000-8000-000000000011
                     revision: 2
-                    rulesVersion: fck-2026-tz-v1
+                    rulesVersion: fck-2026-mr11-v2
                     calculatedAt: '2026-11-18T10:00:00Z'
                     reconciledRevenue: '400000000'
                     remainderRevenue: '0'
@@ -12096,7 +12131,7 @@ paths:
                       versionNumber: 1
                       revision: 2
                       state: fixed
-                      rulesVersion: fck-2026-tz-v1
+                      rulesVersion: fck-2026-mr11-v2
                       createdAt: '2026-11-18T10:00:00Z'
                       updatedAt: '2026-11-18T10:00:00Z'
                       data:
@@ -13282,7 +13317,7 @@ paths:
                     evaluation:
                       versionId: 00000000-0000-4000-8000-000000000011
                       revision: 2
-                      rulesVersion: fck-2026-tz-v1
+                      rulesVersion: fck-2026-mr11-v2
                       calculatedAt: '2026-11-18T10:00:00Z'
                       reconciledRevenue: '400000000'
                       remainderRevenue: '0'
@@ -13949,7 +13984,7 @@ paths:
                     versionNumber: 1
                     revision: 2
                     state: fixed
-                    rulesVersion: fck-2026-tz-v1
+                    rulesVersion: fck-2026-mr11-v2
                     createdAt: '2026-11-18T10:00:00Z'
                     updatedAt: '2026-11-18T10:00:00Z'
                     data:
@@ -15135,7 +15170,7 @@ paths:
                   evaluation:
                     versionId: 00000000-0000-4000-8000-000000000011
                     revision: 2
-                    rulesVersion: fck-2026-tz-v1
+                    rulesVersion: fck-2026-mr11-v2
                     calculatedAt: '2026-11-18T10:00:00Z'
                     reconciledRevenue: '400000000'
                     remainderRevenue: '0'
@@ -17004,7 +17039,7 @@ components:
           versionNumber: 1
           revision: 1
           state: draft
-          rulesVersion: fck-2026-tz-v1
+          rulesVersion: fck-2026-mr11-v2
           createdAt: '2026-11-18T10:00:00Z'
           updatedAt: '2026-11-18T10:00:00Z'
           data: *id041
@@ -17838,6 +17873,8 @@ components:
           - provisional
           - notApplicable
           - unresolved
+          description: notApplicable означает исключённый поток либо обоснованный пропуск по п. 6.1; при пропуске
+            issues содержит CRITERION_OMITTED, value и score остаются null.
         evidence:
           $ref: '#/components/schemas/Evidence'
         issues:
@@ -17941,8 +17978,8 @@ components:
           type: string
           pattern: ^-?(0|[1-9][0-9]{0,17})(\.[0-9]{1,6})?$
           example: '4.200000'
-          description: 'Точный decimal, до 18 целых и 6 дробных знаков; C# decimal.
-            Проценты: 10 = 10%, деньги в рублях.'
+          description: Сумма доступных оценок без нормирования. Обоснованные пропуски не получают нулевой балл
+            и не блокируют итог; необъяснённые пропуски оставляют итог null.
           nullable: true
         rank:
           type: integer
@@ -18141,7 +18178,7 @@ components:
       example: &id057
         versionId: 00000000-0000-4000-8000-000000000011
         revision: 1
-        rulesVersion: fck-2026-tz-v1
+        rulesVersion: fck-2026-mr11-v2
         calculatedAt: '2026-11-18T10:00:00Z'
         reconciledRevenue: '400000000'
         remainderRevenue: '0'
@@ -19729,7 +19766,7 @@ components:
             versionNumber: 1
             revision: 2
             state: fixed
-            rulesVersion: fck-2026-tz-v1
+            rulesVersion: fck-2026-mr11-v2
             createdAt: '2026-11-18T10:00:00Z'
             updatedAt: '2026-11-18T10:00:00Z'
             data:
@@ -20909,7 +20946,7 @@ components:
           evaluation:
             versionId: 00000000-0000-4000-8000-000000000011
             revision: 2
-            rulesVersion: fck-2026-tz-v1
+            rulesVersion: fck-2026-mr11-v2
             calculatedAt: '2026-11-18T10:00:00Z'
             reconciledRevenue: '400000000'
             remainderRevenue: '0'
@@ -21508,17 +21545,64 @@ components:
       - source
       - policies
       example:
-        version: fck-2026-tz-v1
+        version: fck-2026-mr11-v2
         status: proposed
-        source: ТЗ и МР-11-2026
+        source: 'МР-11-2026, редакция 2: п. 6.1, таблица 2, приложение 2'
         policies:
-        - code: DENSE_RANK
-          description: Равные значения получают равное место; следующий отличный показатель
-            — следующее место
+        - code: REVENUE_MINIMUM
+          description: По п. 4.4 доля выручки от 10% включительно проходит допуск. Для третьего и следующих
+            мест ровно 10% оцениваются в 1 балл как уточнение границы таблицы 2.
           status: proposed
+        - code: DURATION_MAXIMUM
+          description: Календарная длительность каждого продукта потока не превышает 30 дней (п. 4.4).
+          status: source
+        - code: LABOR_DESCENDING
+          description: По таблице 2 наибольшая трудоёмкость получает 3 балла, вторая наибольшая — 2, остальные
+            — 0,5.
+          status: source
+        - code: DENSE_RANK
+          description: Равные значения получают равное место. Следующее отличное значение получает следующее
+            место; порядок равенств явно выбран для реализации.
+          status: proposed
+        - code: COMPARISON_POOL
+          description: В относительных критериях сравниваются допущенные потоки с известным значением. Обоснованно
+            пропущенный показатель не участвует в сравнении.
+          status: proposed
+        - code: MAXIMUM_MARGIN_SCORE
+          description: Максимальная неотрицательная маржинальность получает 3 балла; условие неотрицательности
+            уточняет неоднозначный случай общего убытка.
+          status: proposed
+        - code: ZERO_MARGIN
+          description: Нулевая маржинальность получает 1,5 балла, если ниже максимальной; случай нуля явно не
+            определён таблицей 2.
+          status: proposed
+        - code: GROWTH_AT_TEN
+          description: 'Пересекающуюся границу роста ровно 10% относим к диапазону 10–30%: 1 балл.'
+          status: proposed
+        - code: LOAD_AT_FIFTY
+          description: Загрузка от 50% до 80% включительно получает 2 балла.
+          status: source
         - code: NEGATIVE_GROWTH
-          description: Баллы не определены; окончательный ranked-выбор блокируется
+          description: Отрицательный рост не является отсутствием данных. Таблица 2 не задаёт для него балл;
+            окончательный выбор по рейтингу блокируется.
           status: unresolved
+        - code: NEGATIVE_MAXIMUM_MARGIN
+          description: 'Если вся известная маржинальность отрицательна, критерий остаётся неопределённым: таблица
+            2 не задаёт приоритет правила максимума над правилом отрицательного значения.'
+          status: unresolved
+        - code: DOCUMENTED_OMISSIONS
+          description: По п. 6.1 отсутствующий показатель с непустой причиной missingReason остаётся без значения
+            и балла. По п. 6.2 итог — сумма доступных оценок без нормирования; пропуски отражаются в предупреждениях
+            и PDF.
+          status: proposed
+        - code: INCOMPLETE_RANKING
+          description: Необъяснённый пропуск, неизвестный допуск, несопоставимость или неопределённый балл оставляют
+            рейтинг предварительным.
+          status: proposed
+        - code: CYCLE_DIFFERENCE
+          description: Разницу максимального и минимального времени цикла делим на минимум и умножаем на 100.
+            Это уточнение базы сравнения; рекомендация 20% взята из раздела 5.
+          status: proposed
     Identity:
       type: object
       additionalProperties: false

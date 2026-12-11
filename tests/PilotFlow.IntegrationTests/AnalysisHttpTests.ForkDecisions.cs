@@ -36,7 +36,7 @@ public sealed partial class AnalysisHttpTests
         Assert.Equal(2, version.GetProperty("versionNumber").GetInt32());
         Assert.Equal(1L, version.GetProperty("revision").GetInt64());
         Assert.Equal("draft", version.GetProperty("state").GetString());
-        Assert.Equal("fck-2026-tz-v1", version.GetProperty("rulesVersion").GetString());
+        Assert.Equal("fck-2026-mr11-v2", version.GetProperty("rulesVersion").GetString());
         Assert.Equal("Цех Север %", version.GetProperty("data").GetProperty("title").GetString());
         Assert.Equal($"\"v:{newId:D}:r:1\"", created.Headers.ETag?.Tag);
 

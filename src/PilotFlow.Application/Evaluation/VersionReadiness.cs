@@ -16,9 +16,10 @@ internal static class VersionReadiness
         Required(!HasText(data.EnterpriseName), "/data/enterpriseName", "наименование предприятия");
         Required(data.ProjectStartDate is null, "/data/projectStartDate", "дату начала проекта");
         Required(data.FinancialPeriod is null, "/data/financialPeriod", "финансовый период");
-        Required(data.LaborPeriod is null, "/data/laborPeriod", "период данных о труде");
+        Required(input.Families.Any(family => family.Metrics.LaborHoursPerUnit.HasValue || family.Metrics.DirectLaborHours.HasValue)
+            && data.LaborPeriod is null, "/data/laborPeriod", "период данных о труде");
         Required(data.ActivitiesPeriod is null, "/data/activitiesPeriod", "период производственного плана");
-        Required(data.ForecastPeriod is null, "/data/forecastPeriod", "прогнозный период");
+        Required(input.Families.Any(family => family.Metrics.SalesGrowthPercent.HasValue) && data.ForecastPeriod is null, "/data/forecastPeriod", "прогнозный период");
         Required(!HasText(data.AccountingBasis), "/data/accountingBasis", "основание учёта");
         Period(data.FinancialPeriod, data.ProjectStartDate, 12, "/data/financialPeriod");
         Period(data.LaborPeriod, data.ProjectStartDate, 6, "/data/laborPeriod");
@@ -113,8 +114,9 @@ internal static class VersionReadiness
             foreach (var computed in affected)
             {
                 var metrics = familiesById[computed.FamilyId].Metrics;
-                Required(computed.MarginIncome is null, "/families/marginIncome", "маржинальный доход", computed.FamilyId);
-                Required(metrics.SalesGrowthPercent is null, "/metrics/salesGrowthPercent", "прогноз роста продаж", computed.FamilyId);
+                bool Omitted(string criterion) => computed.Scores.Any(score => score.Criterion == criterion && IsOmitted(score));
+                Required(computed.MarginIncome is null && !Omitted("margin"), "/families/marginIncome", "маржинальный доход", computed.FamilyId);
+                Required(metrics.SalesGrowthPercent is null && !Omitted("salesGrowth"), "/metrics/salesGrowthPercent", "прогноз роста продаж", computed.FamilyId);
                 if (metrics.SalesGrowthPercent.HasValue)
                 {
                     Evidence(metrics.SalesGrowthEvidence, data.ForecastPeriod, "/metrics/salesGrowthEvidence", computed.FamilyId);
@@ -122,9 +124,18 @@ internal static class VersionReadiness
 
                 if (selection.Mode == "ranked")
                 {
-                    Evidence(metrics.LoadEvidence, null, "/metrics/loadEvidence", computed.FamilyId);
-                    Evidence(metrics.ProductionTypeEvidence, null, "/metrics/productionTypeEvidence", computed.FamilyId);
-                    Evidence(metrics.LaborEvidence, data.LaborPeriod, "/metrics/laborEvidence", computed.FamilyId);
+                    if (!Omitted("load"))
+                    {
+                        Evidence(metrics.LoadEvidence, null, "/metrics/loadEvidence", computed.FamilyId);
+                    }
+                    if (!Omitted("productionType"))
+                    {
+                        Evidence(metrics.ProductionTypeEvidence, null, "/metrics/productionTypeEvidence", computed.FamilyId);
+                    }
+                    if (!Omitted("labor"))
+                    {
+                        Evidence(metrics.LaborEvidence, data.LaborPeriod, "/metrics/laborEvidence", computed.FamilyId);
+                    }
                 }
             }
         }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using PilotFlow.Application.Rules;
 using PilotFlow.Domain.Analyses;
 using PilotFlow.Domain.Decisions;
 using PilotFlow.Domain.Evaluation;
@@ -15,12 +16,13 @@ public static class EvaluationCalculator
 
     public static EvaluationAggregate Calculate(EvaluationInputs input, DateTimeOffset now)
     {
+        var legacy = input.Version.RulesVersion == InitialRuleSetPolicies.LegacyVersion;
         var members = input.Products.ToLookup(product => product.FamilyId);
         var totals = input.Families.Select(family => Totals(family, members[family.Id].ToArray(), input.Version.Data)).ToArray();
         var admitted = totals.Where(item => item.Admission == "admitted").ToArray();
         var unknownAdmission = totals.Any(item => item.Admission == "unknown");
-        var ranks = new ComparisonRanks(admitted, unknownAdmission, input.Version.Data.LaborPeriod);
-        var scored = totals.Select(item => Score(item, ranks, input.Version.Data)).ToArray();
+        var ranks = new ComparisonRanks(admitted, unknownAdmission, input.Version.Data.LaborPeriod, legacy);
+        var scored = totals.Select(item => Score(item, ranks, input.Version.Data, legacy)).ToArray();
         var completeRanking = !unknownAdmission && admitted.Length > 0
             && scored.Where(item => item.Totals.Admission == "admitted").All(item => item.Complete);
         var overallRanks = RankingRules.DenseRanks(scored.Where(item => item.Complete).Select(item => (decimal?)item.Sum));
@@ -91,6 +93,7 @@ public static class EvaluationCalculator
     }
 
     internal static bool IsError(EvaluationIssue issue) => issue.Severity == "error";
+    internal static bool IsOmitted(CriterionResult score) => score.Issues.Any(issue => issue.Code == "CRITERION_OMITTED");
     internal static bool HasText(string? value) => !string.IsNullOrWhiteSpace(value);
     internal static bool HasSource(AnalysisEvidence evidence) =>
         HasText(evidence.Source) && (evidence.Period is not null || evidence.AssessedOn is not null);
@@ -140,6 +143,12 @@ public static class EvaluationCalculator
         var excluded = share < RevenueMinimum;
         var unknown = share is null;
         var familyPath = $"/families/{family.Id:D}";
+        var missingCosts = products.Where(product => product.RawMaterialCost is null).ToArray();
+        var marginEvidence = data.RevenueEvidence with
+        {
+            MissingReason = missingCosts.Length > 0 && missingCosts.All(product => HasText(product.FinancialEvidence.MissingReason))
+                ? string.Join("; ", missingCosts.Select(product => product.FinancialEvidence.MissingReason).Distinct()) : null,
+        };
         if (products.Length == 0)
         {
             issues.Add(Issue("EMPTY_FAMILY", familyPath, "В семействе нет продукции.", "Распределите продукцию.", family.Id));
@@ -184,11 +193,11 @@ public static class EvaluationCalculator
             }
         }
 
-        return new(family, revenue, cost, share, margin, days,
+        return new(family, revenue, cost, share, margin, days, marginEvidence,
             excluded ? "excluded" : unknown ? "unknown" : "admitted", issues.Take(1000).ToArray());
     }
 
-    private static ScoredFamily Score(FamilyTotals totals, ComparisonRanks ranks, AnalysisData data)
+    private static ScoredFamily Score(FamilyTotals totals, ComparisonRanks ranks, AnalysisData data, bool legacy)
     {
         var metric = totals.Family.Metrics;
         var labor = Labor(metric);
@@ -207,7 +216,7 @@ public static class EvaluationCalculator
                 shareRank == 0 ? "Доля выручки сравнивается среди допущенных потоков."
                     : FormattableString.Invariant($"Место {shareRank} по доле выручки среди допущенных потоков."),
                 provisional: !mayCompare || !ranks.SharesComplete),
-            Criterion("margin", totals.Margin, "%", data.RevenueEvidence,
+            Criterion("margin", totals.Margin, "%", totals.MarginEvidence,
                 eligibleForRank && hasMarginMaximum && totals.Margin is { } margin
                     ? margin == ranks.BestMargin ? 3m : margin >= Zero ? 1.5m : 1m : null,
                 totals.Margin switch
@@ -253,7 +262,7 @@ public static class EvaluationCalculator
             Criterion("labor", labor, metric.LaborUnitCode is { } unit ? $"h/{unit}" : "h", metric.LaborEvidence,
                 eligibleForRank && laborRank != 0 && ranks.CompatibleLabor ? RankingRules.RankedScore(laborRank, 0.5m) : null,
                 laborRank == 0 ? "Сравнивается сопоставимая трудоёмкость на единицу продукции."
-                    : FormattableString.Invariant($"Место {laborRank} по возрастанию трудоёмкости среди допущенных потоков."),
+                    : FormattableString.Invariant($"Место {laborRank} по трудоёмкости среди допущенных потоков."),
                 provisional: !mayCompare || !ranks.LaborComplete, incompatible: labor.HasValue && !ranks.CompatibleLabor),
         ];
         return new(totals, scores, scores.Sum(score => score.Value ?? 0m), scores.Count(score => score.Value.HasValue));
@@ -262,11 +271,19 @@ public static class EvaluationCalculator
             string explanation, bool provisional = false, bool unresolved = false, bool incompatible = false,
             EvaluationIssue? extra = null)
         {
-            var status = !isApplicable ? "notApplicable" : unresolved ? "unresolved"
+            var omitted = !legacy && isApplicable && value is null && score is null && !unresolved && !incompatible
+                && HasText(evidence.MissingReason);
+            var status = !isApplicable || omitted ? "notApplicable" : unresolved ? "unresolved"
                 : incompatible || provisional && (score.HasValue || value.HasValue) ? "provisional"
                 : score is null ? "missing" : "complete";
             var issues = new List<EvaluationIssue>();
             var path = $"/metrics/{totals.Family.Id:D}/data/{criterion}";
+            if (omitted)
+            {
+                explanation = "Показатель не оценён по п. 6.1 МР-11-2026: " + evidence.MissingReason;
+                issues.Add(Issue("CRITERION_OMITTED", path, "Показатель обоснованно оставлен без оценки.",
+                    evidence.MissingReason!, totals.Family.Id, "warning"));
+            }
             switch (status)
             {
                 case "missing":
@@ -311,25 +328,26 @@ public static class EvaluationCalculator
 
     private sealed record FamilyTotals(
         EvaluationFamily Family, decimal? Revenue, decimal? Cost, ExactRatio? Share, ExactRatio? Margin, decimal? MaxDays,
-        string Admission, IReadOnlyList<EvaluationIssue> Issues);
+        AnalysisEvidence MarginEvidence, string Admission, IReadOnlyList<EvaluationIssue> Issues);
 
     private sealed record ScoreValue(decimal? Value, CriterionResult Result);
 
     private sealed record ScoredFamily(FamilyTotals Totals, ScoreValue[] Scores, decimal Sum, int Count)
     {
-        public bool Complete => Totals.Admission == "admitted" && Scores.All(score => score.Result.Status == "complete");
+        public bool Complete => Totals.Admission == "admitted" && Scores.All(score => score.Result.Status == "complete" || IsOmitted(score.Result));
     }
 
-    private sealed class ComparisonRanks(FamilyTotals[] admitted, bool unknownAdmission, AnalysisPeriod? laborPeriod)
+    private sealed class ComparisonRanks(FamilyTotals[] admitted, bool unknownAdmission, AnalysisPeriod? laborPeriod, bool legacy)
     {
         public bool UnknownAdmission { get; } = unknownAdmission;
         public Dictionary<ExactRatio, int> Share { get; } = RankingRules.DenseRanks(admitted.Select(item => item.Share));
         public Dictionary<ExactRatio, int> Labor { get; } =
-            RankingRules.DenseRanks(admitted.Select(item => EvaluationCalculator.Labor(item.Family.Metrics)), ascending: true);
+            RankingRules.DenseRanks(admitted.Select(item => EvaluationCalculator.Labor(item.Family.Metrics)), ascending: legacy);
         public ExactRatio? BestMargin { get; } = admitted.Select(item => item.Margin).Max();
         public bool SharesComplete { get; } = admitted.All(item => item.Share.HasValue);
-        public bool MarginsComplete { get; } = admitted.All(item => item.Margin.HasValue);
-        public bool LaborComplete { get; } = admitted.All(item => EvaluationCalculator.Labor(item.Family.Metrics).HasValue);
+        public bool MarginsComplete { get; } = admitted.All(item => item.Margin.HasValue || !legacy && HasText(item.MarginEvidence.MissingReason));
+        public bool LaborComplete { get; } = admitted.All(item => EvaluationCalculator.Labor(item.Family.Metrics).HasValue
+            || !legacy && HasText(item.Family.Metrics.LaborEvidence.MissingReason));
         public bool CompatibleLabor { get; } = admitted.Select(item => item.Family.Metrics).Where(metric => EvaluationCalculator.Labor(metric).HasValue)
             .All(metric => (metric.LaborMode == "calculated" || metric.LaborBaseQuantity == 1m) && HasText(metric.LaborUnitCode)
                 && laborPeriod is not null && metric.LaborEvidence.Period == laborPeriod)

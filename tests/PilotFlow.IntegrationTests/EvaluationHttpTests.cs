@@ -12,6 +12,24 @@ namespace PilotFlow.IntegrationTests;
 public sealed class EvaluationHttpTests(AnalysisApiDatabase database) : IClassFixture<AnalysisApiDatabase>
 {
     [Fact]
+    public async Task Evaluation_LegacyVersionRetainsItsOriginalLaborOrder()
+    {
+        var seeded = await SeedAsync("fck-2026-tz-v1");
+        using var factory = CreateFactory();
+        using var client = Client(factory, seeded.Owner);
+        using var response = await client.GetAsync(seeded.Path + "/evaluation");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        var evaluation = body.RootElement;
+        Assert.Equal("fck-2026-tz-v1", evaluation.GetProperty("rulesVersion").GetString());
+        var families = evaluation.GetProperty("families").EnumerateArray()
+            .ToDictionary(family => family.GetProperty("familyId").GetGuid());
+        Assert.Equal("13", families[seeded.Families[0]].GetProperty("totalScore").GetString());
+        Assert.Equal("9.5", families[seeded.Families[1]].GetProperty("totalScore").GetString());
+        Assert.Equal("10", families[seeded.Families[2]].GetProperty("totalScore").GetString());
+    }
+
+    [Fact]
     public async Task Evaluation_RecalculatesAllFamiliesAndKeepsExcludedFamilyOutOfComparison()
     {
         var seeded = await SeedAsync();
@@ -216,7 +234,7 @@ public sealed class EvaluationHttpTests(AnalysisApiDatabase database) : IClassFi
         var scores = first.GetProperty("scores").EnumerateArray().ToDictionary(score => score.GetProperty("criterion").GetString()!);
         Assert.Equal("unresolved", scores["margin"].GetProperty("status").GetString());
         Assert.Equal("2", scores["labor"].GetProperty("value").GetString());
-        Assert.Equal("2", scores["labor"].GetProperty("score").GetString());
+        Assert.Equal("0.5", scores["labor"].GetProperty("score").GetString());
         Assert.Equal("complete", scores["labor"].GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, first.GetProperty("totalScore").ValueKind);
     }
@@ -255,8 +273,8 @@ public sealed class EvaluationHttpTests(AnalysisApiDatabase database) : IClassFi
                 (score.GetProperty("value").GetString(), score.GetProperty("score").GetString())));
         Assert.Equal(("0", "3"), scores[seeded.Families[0]]["margin"]);
         Assert.Equal(("0", "1.5"), scores[seeded.Families[1]]["margin"]);
-        Assert.Equal(("1", "2"), scores[seeded.Families[0]]["labor"]);
-        Assert.Equal(("1", "3"), scores[seeded.Families[1]]["labor"]);
+        Assert.Equal(("1", "3"), scores[seeded.Families[0]]["labor"]);
+        Assert.Equal(("1", "2"), scores[seeded.Families[1]]["labor"]);
     }
 
     [Fact]
@@ -306,7 +324,8 @@ public sealed class EvaluationHttpTests(AnalysisApiDatabase database) : IClassFi
         Assert.Equal("/cycleDifferencePercent", issue.GetProperty("path").GetString());
     }
 
-    private async Task<(Guid Version, string Path, string Owner, Guid[] Families)> SeedAsync()
+    private async Task<(Guid Version, string Path, string Owner, Guid[] Families)> SeedAsync(
+        string rulesVersion = "fck-2026-mr11-v2")
     {
         var analysis = Guid.NewGuid();
         var version = Guid.NewGuid();
@@ -318,7 +337,7 @@ public sealed class EvaluationHttpTests(AnalysisApiDatabase database) : IClassFi
               id, analysis_id, version_number, rules_version, title, total_revenue,
               financial_start, financial_end, labor_start, labor_end, forecast_start, forecast_end,
               activities_start, activities_end, project_start_date, accounting_basis, revenue_evidence)
-            VALUES (@version, @analysis, 1, 'fck-2026-tz-v1', 'Evaluation test', 400,
+            VALUES (@version, @analysis, 1, @rules, 'Evaluation test', 400,
               '2025-11-01', '2026-10-31', '2026-05-01', '2026-10-31', '2026-11-01', '2027-10-31',
               '2026-11-01', '2027-10-31', '2026-11-01', 'Common accounting basis',
               '{"source":"Ledger","period":{"start":"2025-11-01","end":"2026-10-31"}}');
@@ -340,12 +359,13 @@ public sealed class EvaluationHttpTests(AnalysisApiDatabase database) : IClassFi
                 (ARRAY[65,90,40,5])[n], '{"source":"Load","assessedOn":"2026-11-01"}',
                 (ARRAY['largeSeries','mediumSeries','smallSeries','largeSeries'])[n],
                 '{"source":"Expert","assessedOn":"2026-11-01"}',
-                'manual', (ARRAY[2,1,3,0])[n], 'piece', 1,
+                'manual', (ARRAY[4.2,5,2.5,0])[n], 'piece', 1,
                 '{"source":"Time sheet","period":{"start":"2026-05-01","end":"2026-10-31"}}'
               FROM generate_series(1, 4) AS n;
             """);
         seed.Parameters.AddWithValue("analysis", analysis);
         seed.Parameters.AddWithValue("version", version);
+        seed.Parameters.AddWithValue("rules", rulesVersion);
         seed.Parameters.AddWithValue("owner", owner);
         seed.Parameters.AddWithValue("families", families);
         seed.Parameters.AddWithValue("products", families.Select(_ => Guid.NewGuid()).ToArray());
