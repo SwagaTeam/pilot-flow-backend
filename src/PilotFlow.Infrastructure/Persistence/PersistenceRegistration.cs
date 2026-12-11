@@ -47,6 +47,7 @@ public static class PersistenceRegistration
             .AddScoped<IForkVersionStore, PostgresForkVersionStore>()
             .AddScoped<IDecisionStore, PostgresDecisionStore>()
             .AddScoped<IRuleSetStore, PostgresRuleSetStore>()
+            .AddScoped<IScoringRuleStore, PostgresScoringRuleStore>()
             .AddScoped<VersionCatalogTransactions>()
             .AddScoped<IFamilyMetricsStore, PostgresFamilyMetricsStore>()
             .AddScoped<DecisionSettingsReader>()

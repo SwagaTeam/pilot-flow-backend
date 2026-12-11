@@ -14,7 +14,7 @@ public static class EvaluationCalculator
     private static readonly ExactRatio LoadHigh = ExactRatio.From(80m);
     private static readonly ExactRatio LoadFull = ExactRatio.From(100m);
 
-    public static EvaluationAggregate Calculate(EvaluationInputs input, DateTimeOffset now)
+    public static EvaluationAggregate Calculate(EvaluationInputs input, DateTimeOffset now, CompiledScoringRules? rules = null)
     {
         var legacy = input.Version.RulesVersion == InitialRuleSetPolicies.LegacyVersion;
         var members = input.Products.ToLookup(product => product.FamilyId);
@@ -22,7 +22,7 @@ public static class EvaluationCalculator
         var admitted = totals.Where(item => item.Admission == "admitted").ToArray();
         var unknownAdmission = totals.Any(item => item.Admission == "unknown");
         var ranks = new ComparisonRanks(admitted, unknownAdmission, input.Version.Data.LaborPeriod, legacy);
-        var scored = totals.Select(item => Score(item, ranks, input.Version.Data, legacy)).ToArray();
+        var scored = totals.Select(item => Score(item, ranks, input.Version.Data, legacy, rules)).ToArray();
         var completeRanking = !unknownAdmission && admitted.Length > 0
             && scored.Where(item => item.Totals.Admission == "admitted").All(item => item.Complete);
         var overallRanks = RankingRules.DenseRanks(scored.Where(item => item.Complete).Select(item => (decimal?)item.Sum));
@@ -43,7 +43,7 @@ public static class EvaluationCalculator
                 Wire(item.Totals.Margin, path + "/marginPercent", familyId),
                 Wire(item.Totals.MaxDays, path + "/maxCalendarDurationDays", familyId),
                 item.Totals.Admission, item.Totals.Issues,
-                item.Scores.Select(score => score.Result).ToArray(), Format(item.Sum), item.Count,
+                item.Scores.Select(score => score.Result).ToArray(), Format(item.KnownSum), item.Count,
                 complete ? Format(item.Sum) : null, rank,
                 !complete && item.Totals.Admission != "excluded",
                 canRecommend && item.Totals.Family.Confirmed && (rank == 1 || rank == 2 && item.Sum >= 7m));
@@ -197,7 +197,8 @@ public static class EvaluationCalculator
             excluded ? "excluded" : unknown ? "unknown" : "admitted", issues.Take(1000).ToArray());
     }
 
-    private static ScoredFamily Score(FamilyTotals totals, ComparisonRanks ranks, AnalysisData data, bool legacy)
+    private static ScoredFamily Score(FamilyTotals totals, ComparisonRanks ranks, AnalysisData data, bool legacy,
+        CompiledScoringRules? rules)
     {
         var metric = totals.Family.Metrics;
         var labor = Labor(metric);
@@ -209,16 +210,24 @@ public static class EvaluationCalculator
         var shareRank = Rank(ranks.Share, totals.Share);
         var laborRank = Rank(ranks.Labor, labor);
         var hasMarginMaximum = ranks.BestMargin >= Zero;
+        var growth = ExactRatio.From(metric.SalesGrowthPercent);
+        var productionType = RankingRules.Production(metric.ProductionType);
+        var growthPoints = Points("salesGrowth", growth.HasValue,
+            RankingRules.SalesGrowth(metric.SalesGrowthPercent), growth);
+        var marginPoints = Points("margin", eligibleForRank && totals.Margin.HasValue && ranks.BestMargin.HasValue,
+            hasMarginMaximum && totals.Margin is { } ownMargin
+                ? ownMargin == ranks.BestMargin ? 3m : ownMargin >= Zero ? 1.5m : 1m : null,
+            totals.Margin, ranks.BestMargin);
         ScoreValue[] scores =
         [
             Criterion("revenueShare", totals.Share, "%", data.RevenueEvidence,
-                eligibleForRank && shareRank != 0 ? RankingRules.RankedScore(shareRank, 1m) : null,
+                Points("revenueShare", eligibleForRank && shareRank != 0, RankingRules.RankedScore(shareRank, 1m),
+                    ExactRatio.From(shareRank), totals.Share),
                 shareRank == 0 ? "Доля выручки сравнивается среди допущенных потоков."
                     : FormattableString.Invariant($"Место {shareRank} по доле выручки среди допущенных потоков."),
                 provisional: !mayCompare || !ranks.SharesComplete),
             Criterion("margin", totals.Margin, "%", totals.MarginEvidence,
-                eligibleForRank && hasMarginMaximum && totals.Margin is { } margin
-                    ? margin == ranks.BestMargin ? 3m : margin >= Zero ? 1.5m : 1m : null,
+                marginPoints,
                 totals.Margin switch
                 {
                     { } value when value == ranks.BestMargin && value >= Zero => "Наибольшая маржинальность среди допущенных потоков.",
@@ -227,9 +236,9 @@ public static class EvaluationCalculator
                     _ => "Маржинальность рассчитывается по суммам выручки и сырьевой себестоимости.",
                 },
                 provisional: !mayCompare || !ranks.MarginsComplete,
-                unresolved: mayCompare && ranks.MarginsComplete && ranks.BestMargin < Zero),
-            Criterion("salesGrowth", ExactRatio.From(metric.SalesGrowthPercent), "%", metric.SalesGrowthEvidence,
-                RankingRules.SalesGrowth(metric.SalesGrowthPercent),
+                unresolved: marginPoints is null && mayCompare && ranks.MarginsComplete && ranks.BestMargin < Zero),
+            Criterion("salesGrowth", growth, "%", metric.SalesGrowthEvidence,
+                growthPoints,
                 metric.SalesGrowthPercent switch
                 {
                     > 30 => "Прогноз роста выше 30%.",
@@ -237,9 +246,9 @@ public static class EvaluationCalculator
                     >= 0 => "Прогноз роста от 0% до 10%, правая граница не включается.",
                     < 0 => "Прогноз снижения продаж.",
                     _ => "Прогноз роста продаж неизвестен.",
-                }, unresolved: metric.SalesGrowthPercent < 0),
+                }, unresolved: growthPoints is null && metric.SalesGrowthPercent < 0),
             Criterion("load", load, "%", metric.LoadEvidence,
-                load is null ? null : load > LoadHigh ? 1m : load >= LoadMedium ? 2m : 3m,
+                Points("load", load.HasValue, load > LoadHigh ? 1m : load >= LoadMedium ? 2m : 3m, load),
                 load switch
                 {
                     { } value when value > LoadHigh => "Загрузка выше 80%.",
@@ -250,7 +259,7 @@ public static class EvaluationCalculator
                 extra: load > LoadFull ? Issue("LOAD_ABOVE_CAPACITY", "/metrics/loadPercent", "Загрузка выше 100%.",
                     "Проверьте основание расчёта загрузки.", totals.Family.Id, "warning") : null),
             Criterion("productionType", null, "type", metric.ProductionTypeEvidence,
-                RankingRules.Production(metric.ProductionType),
+                Points("productionType", productionType.HasValue, productionType, ExactRatio.From(productionType)),
                 metric.ProductionType switch
                 {
                     "largeSeries" => "Крупносерийное производство.",
@@ -260,17 +269,36 @@ public static class EvaluationCalculator
                     _ => "Тип производства не указан.",
                 }),
             Criterion("labor", labor, metric.LaborUnitCode is { } unit ? $"h/{unit}" : "h", metric.LaborEvidence,
-                eligibleForRank && laborRank != 0 && ranks.CompatibleLabor ? RankingRules.RankedScore(laborRank, 0.5m) : null,
+                Points("labor", eligibleForRank && laborRank != 0 && ranks.CompatibleLabor,
+                    RankingRules.RankedScore(laborRank, 0.5m), ExactRatio.From(laborRank), labor),
                 laborRank == 0 ? "Сравнивается сопоставимая трудоёмкость на единицу продукции."
                     : FormattableString.Invariant($"Место {laborRank} по трудоёмкости среди допущенных потоков."),
                 provisional: !mayCompare || !ranks.LaborComplete, incompatible: labor.HasValue && !ranks.CompatibleLabor),
         ];
-        return new(totals, scores, scores.Sum(score => score.Value ?? 0m), scores.Count(score => score.Value.HasValue));
+        var knownSum = scores.Sum(score => score.Value ?? 0m);
+        var sum = rules is null ? knownSum : rules.Total(scores.Select(score => score.Value));
+        if (sum is null && eligibleForRank)
+        {
+            totals = totals with
+            {
+                Issues = [.. totals.Issues, Issue("SCORING_FORMULA_RESULT", "/evaluation/total",
+                "Формула итогового балла не вернула допустимое значение.",
+                "Попросите администратора проверить формулу.", totals.Family.Id)]
+            };
+        }
+        return new(totals, scores, knownSum, sum, scores.Count(score => score.Value.HasValue));
+
+        decimal? Points(string key, bool available, decimal? standard, params ExactRatio?[] inputs) =>
+            !available ? null : rules is null ? standard : rules.Score(key, inputs);
 
         ScoreValue Criterion(string criterion, ExactRatio? value, string unit, AnalysisEvidence evidence, decimal? score,
             string explanation, bool provisional = false, bool unresolved = false, bool incompatible = false,
             EvaluationIssue? extra = null)
         {
+            if (rules is not null && score.HasValue)
+            {
+                explanation = "Рассчитано по формуле версии методики этого анализа.";
+            }
             var omitted = !legacy && isApplicable && value is null && score is null && !unresolved && !incompatible
                 && HasText(evidence.MissingReason);
             var status = !isApplicable || omitted ? "notApplicable" : unresolved ? "unresolved"
@@ -287,8 +315,12 @@ public static class EvaluationCalculator
             switch (status)
             {
                 case "missing":
-                    issues.Add(Issue("CRITERION_MISSING", path, "Недостаточно данных для балла.",
-                        "Заполните исходные данные критерия.", totals.Family.Id));
+                    var hasFormulaInputs = criterion == "productionType" ? productionType.HasValue : value.HasValue;
+                    issues.Add(rules is not null && hasFormulaInputs
+                        ? Issue("SCORING_FORMULA_RESULT", path, "Формула критерия не вернула допустимый балл.",
+                            "Попросите администратора проверить формулу.", totals.Family.Id)
+                        : Issue("CRITERION_MISSING", path, "Недостаточно данных для балла.",
+                            "Заполните исходные данные критерия.", totals.Family.Id));
                     break;
                 case "unresolved":
                     issues.Add(Issue("CRITERION_UNRESOLVED", path, "Действующие правила не определяют балл для отрицательного значения.",
@@ -332,9 +364,10 @@ public static class EvaluationCalculator
 
     private sealed record ScoreValue(decimal? Value, CriterionResult Result);
 
-    private sealed record ScoredFamily(FamilyTotals Totals, ScoreValue[] Scores, decimal Sum, int Count)
+    private sealed record ScoredFamily(FamilyTotals Totals, ScoreValue[] Scores, decimal KnownSum, decimal? CalculatedSum, int Count)
     {
-        public bool Complete => Totals.Admission == "admitted" && Scores.All(score => score.Result.Status == "complete" || IsOmitted(score.Result));
+        public decimal Sum => CalculatedSum.GetValueOrDefault();
+        public bool Complete => CalculatedSum.HasValue && Totals.Admission == "admitted" && Scores.All(score => score.Result.Status == "complete" || IsOmitted(score.Result));
     }
 
     private sealed class ComparisonRanks(FamilyTotals[] admitted, bool unknownAdmission, AnalysisPeriod? laborPeriod, bool legacy)

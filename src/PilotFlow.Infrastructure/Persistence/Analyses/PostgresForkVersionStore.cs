@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using PilotFlow.Application.Analyses;
-using PilotFlow.Application.Rules;
+using PilotFlow.Infrastructure.Persistence.Rules;
 
 namespace PilotFlow.Infrastructure.Persistence.Analyses;
 
@@ -45,6 +45,7 @@ internal sealed class PostgresForkVersionStore(AnalysisDbContext db) : IForkVers
         }
 
         var targetId = Guid.NewGuid();
+        var rulesVersion = await PostgresScoringRuleStore.GetActiveVersionAsync(db, cancellationToken);
         try
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -55,7 +56,7 @@ internal sealed class PostgresForkVersionStore(AnalysisDbContext db) : IForkVers
                     activities_start, activities_end, forecast_start, forecast_end, total_revenue, currency,
                     accounting_basis, revenue_evidence, remainder_explanation, nomenclature_complete,
                     completeness_evidence, participants)
-                SELECT {targetId}, analysis_id, version_number + 1, {InitialRuleSetPolicies.Version}, {reason},
+                SELECT {targetId}, analysis_id, version_number + 1, {rulesVersion}, {reason},
                     title, enterprise_name, enterprise_inn, region, activity, family_conclusions, ranking_conclusions,
                     project_start_date, financial_start, financial_end, labor_start, labor_end,
                     activities_start, activities_end, forecast_start, forecast_end, total_revenue, currency,

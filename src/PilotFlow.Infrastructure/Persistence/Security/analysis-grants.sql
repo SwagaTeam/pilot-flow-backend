@@ -20,6 +20,8 @@ GRANT UPDATE (
 ) ON pilot.protocol TO pilot_app;
 
 GRANT SELECT ON pilot.rule_set, pilot.product_completeness TO pilot_app;
+GRANT INSERT ON pilot.rule_set TO pilot_app;
+GRANT SELECT, UPDATE (rules_version) ON pilot.active_scoring_rules TO pilot_app;
 GRANT SELECT, INSERT, DELETE ON pilot.product, pilot.operation, pilot.product_route_step TO pilot_app;
 GRANT UPDATE (
     name, unit_code, sales_volume, revenue, raw_material_cost, financial_evidence, calendar_duration_days,

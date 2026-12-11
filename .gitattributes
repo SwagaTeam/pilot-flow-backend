@@ -3,3 +3,5 @@ src/PilotFlow.Infrastructure/Persistence/Migrations/*.sql text eol=lf
 *.py text eol=lf
 *.yaml text eol=lf
 deploy/Caddyfile text eol=lf
+# Preserve the checked-in line endings of the published OpenAPI contract.
+contracts/openapi.yaml -text

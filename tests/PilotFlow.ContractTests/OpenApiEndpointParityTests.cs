@@ -23,7 +23,7 @@ public sealed class OpenApiEndpointParityTests
             .OrderBy(Key, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(45, expected.Length);
+        Assert.Equal(47, expected.Length);
         Assert.Equal(expected, actual);
     }
 

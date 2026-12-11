@@ -9,6 +9,83 @@ servers:
 security:
 - bearerAuth: []
 paths:
+  /admin/scoring-rules:
+    get:
+      operationId: "getActiveScoringRules"
+      summary: "Получить действующие формулы оценки"
+      description: "Требуется роль scoring-admin клиента pilot-flow-api."
+      tags: ["rules"]
+      responses:
+        "200":
+          description: "Действующие формулы"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ScoringRuleVersion"
+        "401":
+          description: "Нужен вход в систему"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          description: "Недостаточно прав"
+        "503":
+          description: "Хранилище недоступно"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+    put:
+      operationId: "publishScoringRules"
+      summary: "Опубликовать новые формулы оценки"
+      description: "Требуется роль scoring-admin клиента pilot-flow-api. Передайте действующую версию в поле version. Новые правила применяются к новым версиям анализа."
+      tags: ["rules"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ScoringRuleVersion"
+      responses:
+        "200":
+          description: "Опубликованные формулы"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ScoringRuleVersion"
+        "400":
+          description: "Неверный формат запроса"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          description: "Нужен вход в систему"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          description: "Недостаточно прав"
+        "409":
+          description: "Версия формул изменилась"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+        "422":
+          description: "Проверьте формулы"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+        "503":
+          description: "Хранилище недоступно"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
   /me:
     get:
       operationId: getMe
@@ -16635,6 +16712,50 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    ScoringRuleVersion:
+      type: "object"
+      additionalProperties: false
+      required: ["version","formulas"]
+      properties:
+        version:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        formulas:
+          "$ref": "#/components/schemas/ScoringFormulas"
+    ScoringFormulas:
+      type: "object"
+      additionalProperties: false
+      required: ["revenueShare","margin","salesGrowth","load","productionType","labor","total"]
+      properties:
+        revenueShare:
+          type: "string"
+          minLength: 1
+          maxLength: 300
+        margin:
+          type: "string"
+          minLength: 1
+          maxLength: 300
+        salesGrowth:
+          type: "string"
+          minLength: 1
+          maxLength: 300
+        load:
+          type: "string"
+          minLength: 1
+          maxLength: 300
+        productionType:
+          type: "string"
+          minLength: 1
+          maxLength: 300
+        labor:
+          type: "string"
+          minLength: 1
+          maxLength: 300
+        total:
+          type: "string"
+          minLength: 1
+          maxLength: 300
     Period:
       type: object
       additionalProperties: false

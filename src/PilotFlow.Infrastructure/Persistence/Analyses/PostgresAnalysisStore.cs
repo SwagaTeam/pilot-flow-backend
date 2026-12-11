@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using PilotFlow.Application.Analyses;
 using PilotFlow.Domain.Analyses;
+using PilotFlow.Infrastructure.Persistence.Rules;
 
 namespace PilotFlow.Infrastructure.Persistence.Analyses;
 
@@ -11,8 +12,9 @@ internal sealed class PostgresAnalysisStore(AnalysisDbContext db) : IAnalysisSto
     {
         db.EnsureConfigured();
         var analysis = new AnalysisRow { Id = Guid.NewGuid(), OwnerSubject = owner };
-        var version = AnalysisVersionRow.Create(analysis.Id, data);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var rulesVersion = await PostgresScoringRuleStore.GetActiveVersionAsync(db, cancellationToken);
+        var version = AnalysisVersionRow.Create(analysis.Id, data, rulesVersion);
         db.Analyses.Add(analysis);
         db.Versions.Add(version);
         await db.SaveChangesAsync(cancellationToken);

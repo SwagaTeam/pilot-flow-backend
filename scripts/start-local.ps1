@@ -58,7 +58,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Не удалось запустить Postgre
 $issuer = 'http://localhost:18080/auth/realms/pilot-flow'
 $ready = $false
 for ($attempt = 0; $attempt -lt 90; $attempt++) {
-    try { Invoke-RestMethod "$issuer/.well-known/openid-configuration" -TimeoutSec 2 | Out-Null; $ready = $true; break }
+    try { Invoke-RestMethod "http://127.0.0.1:18080/auth/realms/pilot-flow/.well-known/openid-configuration" -TimeoutSec 2 | Out-Null; $ready = $true; break }
     catch { Start-Sleep -Seconds 1 }
 }
 if (-not $ready) { throw 'Keycloak не запустился. Проверьте docker compose -f compose.local.yaml logs keycloak.' }
@@ -75,7 +75,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Ошибка сборки API.' }
 $process = Start-Process dotnet -ArgumentList @($apiDll, '--urls', 'http://localhost:5037') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $localDirectory 'api.log') -RedirectStandardError (Join-Path $localDirectory 'api-error.log')
 $process.Id | Set-Content -LiteralPath (Join-Path $localDirectory 'api.pid')
 for ($attempt = 0; $attempt -lt 30; $attempt++) {
-    try { Invoke-RestMethod 'http://localhost:5037/health/ready' -TimeoutSec 2 | Out-Null; break }
+    try { Invoke-RestMethod 'http://127.0.0.1:5037/health/ready' -TimeoutSec 2 | Out-Null; break }
     catch { if ($attempt -eq 29) { throw 'API не запустился. Проверьте .local/api-error.log.' }; Start-Sleep -Seconds 1 }
 }
 Write-Host "API готов на http://localhost:5037. Учётные данные: $settingsFile"

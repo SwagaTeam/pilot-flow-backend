@@ -8,6 +8,7 @@ namespace PilotFlow.Api.Authentication;
 public static class AuthenticationExtensions
 {
     public const string AnalysisUserPolicy = "analysis-user";
+    public const string ScoringAdminPolicy = "scoring-admin";
 
     public static IServiceCollection AddPilotFlowAuthentication(
         this IServiceCollection services,
@@ -57,7 +58,9 @@ public static class AuthenticationExtensions
         services
             .AddAuthorizationBuilder()
             .AddPolicy(AnalysisUserPolicy, policy => policy.RequireAuthenticatedUser()
-                .RequireAssertion(context => HasSubject(context.User)));
+                .RequireAssertion(context => HasSubject(context.User)))
+            .AddPolicy(ScoringAdminPolicy, policy => policy.RequireAuthenticatedUser()
+                .RequireAssertion(context => HasSubject(context.User) && ScoringAdminRole.IsAssigned(context.User)));
 
         return services;
     }

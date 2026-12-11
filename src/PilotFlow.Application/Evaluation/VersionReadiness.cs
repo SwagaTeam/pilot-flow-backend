@@ -105,6 +105,8 @@ internal static class VersionReadiness
                 issues.AddRange(evaluation.Families.Where(family => family.Admission == "unknown")
                     .SelectMany(family => family.Issues).Where(IsError));
                 issues.AddRange(evaluation.Families.Where(family => family.Admission == "admitted")
+                    .SelectMany(family => family.Issues).Where(issue => issue.Code == "SCORING_FORMULA_RESULT"));
+                issues.AddRange(evaluation.Families.Where(family => family.Admission == "admitted")
                     .SelectMany(family => family.Scores).SelectMany(score => score.Issues).Where(IsError));
             }
 

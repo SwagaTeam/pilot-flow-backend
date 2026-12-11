@@ -20,7 +20,7 @@ namespace PilotFlow.IntegrationTests;
 public sealed partial class AnalysisHttpTests(AnalysisApiDatabase database) : IClassFixture<AnalysisApiDatabase>
 {
     private const string Analyses = "/api/v1/analyses";
-    private const string Draft = """
+    internal const string Draft = """
         {
           "title":"Цех Север %", "enterpriseName":null, "region":null, "activity":null,
           "projectStartDate":"2026-11-01", "financialPeriod":null, "activitiesPeriod":null, "forecastPeriod":null,

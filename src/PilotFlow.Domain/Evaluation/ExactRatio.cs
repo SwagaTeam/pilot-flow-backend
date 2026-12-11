@@ -37,6 +37,19 @@ public readonly record struct ExactRatio : IComparable<ExactRatio>
         return new(left * multiplier * BigInteger.Pow(10, rightScale), right * BigInteger.Pow(10, leftScale));
     }
 
+    public static ExactRatio operator +(ExactRatio left, ExactRatio right) =>
+        new(left.Numerator * right.Denominator + right.Numerator * left.Denominator, left.Denominator * right.Denominator);
+
+    public static ExactRatio operator -(ExactRatio left, ExactRatio right) =>
+        new(left.Numerator * right.Denominator - right.Numerator * left.Denominator, left.Denominator * right.Denominator);
+
+    public static ExactRatio operator *(ExactRatio left, ExactRatio right) =>
+        new(left.Numerator * right.Numerator, left.Denominator * right.Denominator);
+
+    public ExactRatio? DivideBy(ExactRatio divisor) => divisor.Numerator.IsZero ? null
+        : new(Numerator * divisor.Denominator * divisor.Numerator.Sign,
+            Denominator * BigInteger.Abs(divisor.Numerator));
+
     public int CompareTo(ExactRatio other) =>
         (Numerator * other.Denominator).CompareTo(other.Numerator * Denominator);
 

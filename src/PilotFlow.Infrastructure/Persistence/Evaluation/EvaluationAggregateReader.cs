@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PilotFlow.Application.Catalogs;
 using PilotFlow.Application.Evaluation;
+using PilotFlow.Application.Rules;
 using PilotFlow.Domain.Analyses;
 using PilotFlow.Domain.Decisions;
 using PilotFlow.Infrastructure.Persistence.Analyses;
@@ -10,7 +11,7 @@ using PilotFlow.Infrastructure.Persistence.Families;
 
 namespace PilotFlow.Infrastructure.Persistence.Evaluation;
 
-internal sealed class EvaluationAggregateReader(AnalysisDbContext db, DecisionSettingsReader settings)
+internal sealed class EvaluationAggregateReader(AnalysisDbContext db, DecisionSettingsReader settings, IScoringRuleStore scoringRules)
 {
     internal async Task<EvaluationAggregate?> ReadAsync(VersionScope scope, CancellationToken cancellationToken)
     {
@@ -46,7 +47,8 @@ internal sealed class EvaluationAggregateReader(AnalysisDbContext db, DecisionSe
         var protocol = await settings.GetProtocolAsync(versionId, cancellationToken);
         var selection = await settings.GetSelectionAsync(versionId, cancellationToken);
 
-        return EvaluationCalculator.Calculate(new(version.ToDetails(), products, families, protocol, selection), version.UpdatedAt);
+        var rules = await scoringRules.GetScoringAsync(version.RulesVersion, cancellationToken);
+        return EvaluationCalculator.Calculate(new(version.ToDetails(), products, families, protocol, selection), version.UpdatedAt, rules);
     }
 
     private static AnalysisEvidence Evidence(string json) => StoredJson.Read<AnalysisEvidence>(json);

@@ -2,7 +2,7 @@
 
 Backend выбора пилотного потока на ASP.NET Core 10. Соседний репозиторий: [frontend](https://github.com/SwagaTeam/pilot-flow-frontend).
 
-Реализованы 45 операций OpenAPI. API ведёт анализ предприятия от черновика с продукцией, маршрутами и семействами до расчёта рейтинга, фиксации решения и выгрузки PDF.
+Реализованы 47 операций OpenAPI. API ведёт анализ предприятия от черновика с продукцией, маршрутами и семействами до расчёта рейтинга, фиксации решения и выгрузки PDF.
 
 ## Деплой на сервер
 
@@ -108,7 +108,7 @@ Compose дождётся готовности PostgreSQL и завершения
 
 ## Контракты и исходные материалы
 
-- `contracts/openapi.yaml` и `contracts/openapi.json` — OpenAPI 3.0.3 для API версии 1.0.0, 45 операций и 51 схема;
+- `contracts/openapi.yaml` и `contracts/openapi.json` — OpenAPI 3.0.3 для API версии 1.0.0, 47 операций и 53 схемы;
 - `contracts/schema.sql` — исходная схема PostgreSQL, на которой основана миграция V001;
 - `contracts/control-example.json` и `contracts/acceptance-vectors.json` — контрольный пример и граничные случаи;
 - `contracts/reference/handoff.html` — правила, архитектура и спорные требования;

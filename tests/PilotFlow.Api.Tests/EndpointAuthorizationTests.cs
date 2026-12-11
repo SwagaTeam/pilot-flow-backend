@@ -19,7 +19,7 @@ public sealed partial class EndpointAuthorizationTests(PilotFlowWebApplicationFa
         var routes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(endpoint => endpoint.RoutePattern.RawText?.TrimStart('/').StartsWith("api/v1/", StringComparison.Ordinal) == true)
             .ToArray();
-        Assert.Equal(45, routes.Length);
+        Assert.Equal(47, routes.Length);
         foreach (var route in routes)
         {
             var pattern = route.RoutePattern.RawText!;

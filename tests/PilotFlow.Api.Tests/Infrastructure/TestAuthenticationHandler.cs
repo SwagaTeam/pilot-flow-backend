@@ -15,6 +15,8 @@ public sealed class TestAuthenticationHandler(
     public const string SchemeName = "Test";
     public const string SubjectHeader = "X-Test-Subject";
 
+    public const string ResourceAccessHeader = "X-Test-Resource-Access";
+
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         if (!Request.Headers.TryGetValue(SubjectHeader, out var values)
@@ -30,6 +32,10 @@ public sealed class TestAuthenticationHandler(
             new(ClaimTypes.Name, subject),
             new("sub", subject),
         ];
+        if (Request.Headers.TryGetValue(ResourceAccessHeader, out var resourceAccess))
+        {
+            claims = [.. claims, new("resource_access", resourceAccess.ToString())];
+        }
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName));
         var ticket = new AuthenticationTicket(principal, SchemeName);
 

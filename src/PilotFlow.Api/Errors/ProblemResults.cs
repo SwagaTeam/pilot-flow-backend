@@ -51,6 +51,10 @@ public static class ProblemResults
         Create(context, "urn:pilot:problem:state-conflict", "Нельзя создать новую версию", StatusCodes.Status409Conflict,
             "Для создания черновика нужна последняя зафиксированная версия и отсутствие другого черновика.", "STATE_CONFLICT");
 
+    public static ApiProblemResult ScoringRulesConflict(HttpContext context) =>
+        Create(context, "urn:pilot:problem:state-conflict", "Формулы изменились", StatusCodes.Status409Conflict,
+            "Загрузите действующие формулы и внесите изменения заново.", "STATE_CONFLICT");
+
     public static ApiProblemResult RevisionConflict(HttpContext context) =>
         Create(context, "urn:pilot:problem:revision-conflict", "Ревизия изменилась", StatusCodes.Status412PreconditionFailed,
             "Загрузите актуальные данные и повторите изменение с актуальным ETag.", "REVISION_CONFLICT");

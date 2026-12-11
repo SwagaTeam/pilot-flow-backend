@@ -1,5 +1,4 @@
 using PilotFlow.Application.Analyses;
-using PilotFlow.Application.Rules;
 using PilotFlow.Domain.Analyses;
 
 namespace PilotFlow.Infrastructure.Persistence.Analyses;
@@ -49,14 +48,14 @@ internal sealed class AnalysisVersionRow
     public string? FamilyConclusions { get; init; }
     public string? RankingConclusions { get; init; }
 
-    public static AnalysisVersionRow Create(Guid analysisId, AnalysisData data) => new()
+    public static AnalysisVersionRow Create(Guid analysisId, AnalysisData data, string rulesVersion) => new()
     {
         Id = Guid.NewGuid(),
         AnalysisId = analysisId,
         VersionNumber = 1,
         Revision = 1,
         State = "draft",
-        RulesVersion = InitialRuleSetPolicies.Version,
+        RulesVersion = rulesVersion,
         Title = data.Title,
         EnterpriseName = data.EnterpriseName,
         Region = data.Region,

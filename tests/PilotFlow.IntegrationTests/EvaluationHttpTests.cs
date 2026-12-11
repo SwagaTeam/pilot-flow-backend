@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Json;
+using PilotFlow.Application.Rules;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -322,6 +324,60 @@ public sealed class EvaluationHttpTests(AnalysisApiDatabase database) : IClassFi
         var issue = Assert.Single(body.RootElement.GetProperty("issues").EnumerateArray());
         Assert.Equal("NUMERIC_RANGE", issue.GetProperty("code").GetString());
         Assert.Equal("/cycleDifferencePercent", issue.GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public async Task AdminPublication_RecalculatesNewVersionsAndDoesNotChangeExistingScores()
+    {
+        const string adminPath = "/api/v1/admin/scoring-rules";
+        var existing = await SeedAsync();
+        using var factory = CreateFactory();
+        using var admin = Client(factory, "scoring-operator");
+        admin.DefaultRequestHeaders.Add(TestAuthenticationHandler.ResourceAccessHeader,
+            """{"pilot-flow-api":{"roles":["scoring-admin"]}}""");
+        var current = await admin.GetFromJsonAsync<ScoringRuleVersion>(adminPath);
+        Assert.NotNull(current);
+        var formulas = new Dictionary<string, string>(current.Formulas)
+        {
+            ["load"] = "if(value >= 60, 5, 1)",
+            ["total"] = "load + revenueShare * 2",
+        };
+        using var operatorClient = Client(factory, existing.Owner);
+        using var forbidden = await operatorClient.PutAsJsonAsync(adminPath, new ScoringRuleVersion(current.Version, formulas));
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        var invalid = new Dictionary<string, string>(formulas) { ["load"] = "invalidVariable" };
+        using var rejected = await admin.PutAsJsonAsync(adminPath, new ScoringRuleVersion(current.Version, invalid));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rejected.StatusCode);
+
+        using var response = await admin.PutAsJsonAsync(adminPath, new ScoringRuleVersion(current.Version, formulas));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var published = await response.Content.ReadFromJsonAsync<ScoringRuleVersion>();
+        Assert.NotNull(published);
+        using var conflict = await admin.PutAsJsonAsync(adminPath, new ScoringRuleVersion(current.Version, formulas));
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        using var createBody = new StringContent("{\"data\":" + AnalysisHttpTests.Draft + "}", System.Text.Encoding.UTF8, "application/json");
+        using var created = await operatorClient.PostAsync("/api/v1/analyses", createBody);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using var createdJson = JsonDocument.Parse(await created.Content.ReadAsStreamAsync());
+        Assert.Equal(published.Version, createdJson.RootElement.GetProperty("version").GetProperty("rulesVersion").GetString());
+
+        var custom = await SeedAsync(published.Version);
+        using var customClient = Client(factory, custom.Owner);
+        await AssertScore(customClient, custom.Path, custom.Families[0], "11", "5");
+        await AssertScore(operatorClient, existing.Path, existing.Families[0], "13", "2");
+    }
+
+    private static async Task AssertScore(HttpClient client, string path, Guid familyId, string total, string load)
+    {
+        using var response = await client.GetAsync(path + "/evaluation");
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        var family = json.RootElement.GetProperty("families").EnumerateArray()
+            .Single(item => item.GetProperty("familyId").GetGuid() == familyId);
+        Assert.Equal(total, family.GetProperty("totalScore").GetString());
+        var criterion = family.GetProperty("scores").EnumerateArray()
+            .Single(item => item.GetProperty("criterion").GetString() == "load");
+        Assert.Equal(load, criterion.GetProperty("score").GetString());
     }
 
     private async Task<(Guid Version, string Path, string Owner, Guid[] Families)> SeedAsync(
