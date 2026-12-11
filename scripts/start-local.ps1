@@ -33,9 +33,14 @@ if (Get-NetTCPConnection -LocalPort 5037 -State Listen -ErrorAction SilentlyCont
 }
 $realm = @{
     realm = 'pilot-flow'; enabled = $true; sslRequired = 'none'; registrationAllowed = $false
+    internationalizationEnabled = $true; supportedLocales = @('ru', 'en'); defaultLocale = 'ru'; displayName = 'Пилотный поток'
     clients = @(@{
         clientId = 'pilot-flow-api'; enabled = $true; publicClient = $true
-        directAccessGrantsEnabled = $true; standardFlowEnabled = $false
+        directAccessGrantsEnabled = $true; standardFlowEnabled = $true
+        implicitFlowEnabled = $false
+        redirectUris = @('http://127.0.0.1:4200/login/callback', 'http://localhost:4200/login/callback')
+        webOrigins = @('http://127.0.0.1:4200', 'http://localhost:4200')
+        attributes = @{ 'pkce.code.challenge.method' = 'S256'; 'post.logout.redirect.uris' = 'http://127.0.0.1:4200/login##http://localhost:4200/login' }
         protocolMappers = @(@{
             name = 'api-audience'; protocol = 'openid-connect'; protocolMapper = 'oidc-audience-mapper'
             config = @{ 'included.client.audience' = 'pilot-flow-api'; 'access.token.claim' = 'true' }
@@ -57,6 +62,7 @@ for ($attempt = 0; $attempt -lt 90; $attempt++) {
     catch { Start-Sleep -Seconds 1 }
 }
 if (-not $ready) { throw 'Keycloak не запустился. Проверьте docker compose -f compose.local.yaml logs keycloak.' }
+& (Join-Path $PSScriptRoot 'configure-local-sso.ps1')
 $env:PILOTFLOW_MIGRATION_CONNECTION_STRING = "Host=localhost;Port=55432;Database=pilot_flow;Username=pilot_local;Password=$($settings.dbPassword);GSS Encryption Mode=Disable"
 dotnet run --project src/PilotFlow.DbMigrator
 if ($LASTEXITCODE -ne 0) { throw 'Ошибка миграций.' }

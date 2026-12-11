@@ -36,6 +36,8 @@ dotnet run --project src/PilotFlow.Api
 
 Health checks и Swagger доступны без аутентификации. Бизнес-операции требуют Bearer JWT с claim `sub`. Задайте `Jwt__Authority`, `Jwt__Audience` и `ConnectionStrings__PilotFlow` в окружении при запуске через `dotnet run`. В Production эти настройки обязательны при старте.
 
+Пользователь входит через Keycloak: frontend использует Authorization Code + PKCE S256 и автоматически продлевает сессию. API проверяет токены и владельца анализа, пароли не принимает. Корпоративный OIDC/SAML подключается через Identity providers Keycloak. Настройки public client и адресов возврата приведены в [инструкции развёртывания](docs/DEPLOYMENT.md). Локальный `start-local.ps1` настраивает стандартный вход автоматически; существующие пользователи и их `sub` сохраняются.
+
 Возьмите тело `POST /api/v1/analyses` из примера Swagger. После создания используйте `Location` для чтения анализа и значения `id` и `version.id` для обращения к версии. Для `PUT` передайте объект `data` целиком и последний `ETag` в заголовке `If-Match`. Отсутствующий заголовок даёт `428 IF_MATCH_REQUIRED`, некорректный — `400 INVALID_REQUEST`, устаревший — `412 REVISION_CONFLICT`. Чужой анализ даёт `404 NOT_FOUND`. Списки принимают `offset`, `limit` и поиск `q` по названию.
 
 Внутри версии запросы к `products`, `operations` и `products/{productId}/route` возвращают ETag версии. После любого успешного изменения используйте новый ETag. Поиск продукции работает также по коду, а `completeness=complete|incomplete|all` фильтрует по полноте. В маршруте можно повторять операцию с отдельными `occurrenceId` и соседними позициями. Используемая в маршруте операция удаляется только после удаления ссылок на неё.
