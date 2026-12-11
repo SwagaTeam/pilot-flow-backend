@@ -1,0 +1,29 @@
+name: pilot-flow-local
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_DB: pilot_flow
+      POSTGRES_USER: pilot_local
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:?Run scripts/start-local.ps1}
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: [local-postgres:/var/lib/postgresql]
+    healthcheck:
+      test: [CMD, pg_isready, -U, pilot_local, -d, pilot_flow]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: [start-dev, --import-realm]
+    environment:
+      KC_HOSTNAME: http://localhost:18080/auth
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_HEALTH_ENABLED: "true"
+    ports: ["127.0.0.1:18080:8080"]
+    volumes:
+      - ./.local/realm.json:/opt/keycloak/data/import/pilot-flow.json:ro
+      - local-keycloak:/opt/keycloak/data
+volumes:
+  local-postgres:
+  local-keycloak:

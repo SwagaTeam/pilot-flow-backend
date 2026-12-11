@@ -20,3 +20,4 @@ deploy/auth.env
 
 deploy/access.txt
 /releases/
+/.local/

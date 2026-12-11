@@ -10,6 +10,16 @@ Backend выбора пилотного потока на ASP.NET Core 10. Со�
 
 ## Быстрый запуск
 
+Для совместной локальной разработки с frontend есть `./scripts/start-local.ps1`
+(PowerShell 7, .NET 10 и Docker Desktop). Он поднимает отдельные PostgreSQL и Keycloak,
+применяет миграции и запускает API на localhost:5037. Локальные учётные данные
+генерируются в `.local/settings.json`, логи — в `.local/api.log`. Файлы `.local/`
+исключены из Git. В соседнем frontend выполните `npm ci` и `npm run start:local`,
+затем войдите с локальными учётными данными. Данные сохраняются в отдельных Docker volumes.
+Остановка: `./scripts/start-local.ps1 -Stop`. Скрипт предназначен для локального
+Development; HTTP metadata OIDC разрешены только в этом окружении, JWT-проверка
+подписи, issuer, audience и владельца остаётся включённой. Production требует HTTPS.
+
 Нужен .NET SDK 10.0.400 или совместимая версия, разрешённая `global.json`.
 
 ```powershell
