@@ -27,6 +27,7 @@ public static class AuthenticationExtensions
             {
                 options.Authority = EmptyToNull(jwt.Authority);
                 options.Audience = EmptyToNull(jwt.Audience);
+                options.RequireHttpsMetadata = !environment.IsDevelopment();
                 options.MapInboundClaims = false;
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
